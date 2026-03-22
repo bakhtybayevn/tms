@@ -169,7 +169,7 @@ cancelled   cancelled      cancelled
 
 ### Caching
 
-An in-memory thread-safe cache with TTL (30s) is used for `GetShipment` reads:
+An in-memory thread-safe cache with configurable TTL (default 30s, via `CACHE_TTL_SECONDS`) is used for `GetShipment` reads:
 - **Set** on create and get (cache-aside pattern)
 - **Invalidate** on status change and cancellation
 - **RWMutex** for concurrent safety (verified with `-race` flag)
@@ -219,6 +219,7 @@ Currently implemented as `NoopPublisher` (logs events). For production, replace 
 | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
 | `MIGRATIONS_DIR` | `migrations` | Path to SQL migration files |
 | `SWAGGER_DIR` | `api/swagger/shipment/v1` | Path to Swagger JSON |
+| `CACHE_TTL_SECONDS` | `30` | Cache TTL in seconds |
 
 ## Tech Stack
 

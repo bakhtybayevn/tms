@@ -40,12 +40,13 @@ func NewShipmentService(
 	eventRepo port.EventRepository,
 	publisher port.EventPublisher,
 	logger *slog.Logger,
+	cacheTTL time.Duration,
 ) *ShipmentService {
 	return &ShipmentService{
 		shipmentRepo: shipmentRepo,
 		eventRepo:    eventRepo,
 		publisher:    publisher,
-		cache:        NewShipmentCache(30 * time.Second),
+		cache:        NewShipmentCache(cacheTTL),
 		logger:       logger,
 	}
 }

@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"time"
 )
 
 // Config holds the application configuration loaded from environment variables.
@@ -15,6 +17,7 @@ type Config struct {
 	DBPass   string
 	DBName   string
 	LogLevel string
+	CacheTTL time.Duration
 }
 
 // Load reads configuration from environment variables with defaults.
@@ -28,6 +31,7 @@ func Load() *Config {
 		DBPass:   getEnv("DB_PASSWORD", "tms"),
 		DBName:   getEnv("DB_NAME", "tms"),
 		LogLevel: getEnv("LOG_LEVEL", "info"),
+		CacheTTL: time.Duration(getEnvInt("CACHE_TTL_SECONDS", 30)) * time.Second,
 	}
 }
 
@@ -40,6 +44,15 @@ func (c *Config) DSN() string {
 func getEnv(key, fallback string) string {
 	if v, ok := os.LookupEnv(key); ok {
 		return v
+	}
+	return fallback
+}
+
+func getEnvInt(key string, fallback int) int {
+	if v, ok := os.LookupEnv(key); ok {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
 	}
 	return fallback
 }

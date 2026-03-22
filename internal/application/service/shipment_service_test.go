@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/bakhtybayevn/tms/internal/domain/event"
 	"github.com/bakhtybayevn/tms/internal/domain/shipment"
@@ -95,7 +96,7 @@ func newTestService() (*ShipmentService, *mockShipmentRepo, *mockEventRepo) {
 	sr := newMockShipmentRepo()
 	er := newMockEventRepo()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelError}))
-	svc := NewShipmentService(sr, er, &mockPublisher{}, logger)
+	svc := NewShipmentService(sr, er, &mockPublisher{}, logger, 5*time.Second)
 	return svc, sr, er
 }
 

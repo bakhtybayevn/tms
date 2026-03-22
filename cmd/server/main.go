@@ -75,7 +75,7 @@ func run() error {
 	pub := publisher.NewNoopPublisher(logger)
 
 	// Application service
-	svc := service.NewShipmentService(shipmentRepo, eventRepo, pub, logger)
+	svc := service.NewShipmentService(shipmentRepo, eventRepo, pub, logger, cfg.CacheTTL)
 
 	// gRPC server with interceptors
 	grpcServer := grpc.NewServer(
