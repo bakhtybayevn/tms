@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io/fs"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,17 +33,15 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// RunMigrations runs all pending goose migrations using the provided embedded FS.
-func RunMigrations(dsn string, migrationsFS fs.FS, logger *slog.Logger) error {
-	goose.SetBaseFS(migrationsFS)
-
+// RunMigrations runs all pending goose migrations from the given directory.
+func RunMigrations(dsn string, migrationsDir string, logger *slog.Logger) error {
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return fmt.Errorf("opening db for migrations: %w", err)
 	}
 	defer db.Close()
 
-	if err := goose.Up(db, "migrations"); err != nil {
+	if err := goose.Up(db, migrationsDir); err != nil {
 		return fmt.Errorf("running migrations: %w", err)
 	}
 
