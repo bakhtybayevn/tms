@@ -1,4 +1,4 @@
-.PHONY: proto lint test run migrate-up migrate-down docker-up docker-down build clean
+.PHONY: proto lint test run migrate-up migrate-down docker-up docker-down build clean pg pg-stop
 
 # Proto generation
 proto:
@@ -33,6 +33,19 @@ migrate-down:
 
 migrate-status:
 	goose -dir $(GOOSE_MIGRATION_DIR) $(GOOSE_DRIVER) "$(GOOSE_DBSTRING)" status
+
+# Start PostgreSQL only (for local development)
+pg:
+	docker run -d --name tms-pg \
+		-e POSTGRES_DB=tms \
+		-e POSTGRES_USER=tms \
+		-e POSTGRES_PASSWORD=tms \
+		-p 5432:5432 \
+		postgres:16-alpine
+	@echo "PostgreSQL starting on localhost:5432 (user=tms, db=tms)"
+
+pg-stop:
+	docker stop tms-pg && docker rm tms-pg
 
 # Docker
 docker-up:
