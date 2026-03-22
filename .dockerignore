@@ -1,0 +1,9 @@
+.git
+.gitignore
+.idea
+.vscode
+*.md
+!README.md
+vektor-backend-test-task.pdf
+bin/
+tmp/
