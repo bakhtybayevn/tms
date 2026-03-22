@@ -33,10 +33,8 @@ func main() {
 }
 
 func run() error {
-	// Load config
 	cfg := config.Load()
 
-	// Setup structured logger
 	logLevel := new(slog.LevelVar)
 	switch cfg.LogLevel {
 	case "debug":
@@ -55,14 +53,13 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Run database migrations
-	logger.Info("running database migrations...")
+	// Database migrations
 	migrationsDir := getEnvOrDefault("MIGRATIONS_DIR", "migrations")
 	if err := postgres.RunMigrations(cfg.DSN(), migrationsDir, logger); err != nil {
 		return fmt.Errorf("running migrations: %w", err)
 	}
 
-	// Connect to PostgreSQL
+	// PostgreSQL connection pool
 	pool, err := postgres.NewPool(ctx, cfg.DSN())
 	if err != nil {
 		return fmt.Errorf("connecting to database: %w", err)
@@ -70,17 +67,17 @@ func run() error {
 	defer pool.Close()
 	logger.Info("connected to PostgreSQL")
 
-	// Create repositories
+	// Repositories
 	shipmentRepo := postgres.NewShipmentRepository(pool)
 	eventRepo := postgres.NewEventRepository(pool)
 
-	// Create event publisher (noop — replace with Kafka for production)
+	// Event publisher (noop — replace with Kafka for production)
 	pub := publisher.NewNoopPublisher(logger)
 
-	// Create service
+	// Application service
 	svc := service.NewShipmentService(shipmentRepo, eventRepo, pub, logger)
 
-	// Create gRPC server
+	// gRPC server with interceptors
 	grpcServer := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			interceptor.UnaryRecovery(logger),
@@ -88,16 +85,12 @@ func run() error {
 		),
 	)
 
-	// Register services
-	handler := grpchandler.NewShipmentHandler(svc)
-	pb.RegisterShipmentServiceServer(grpcServer, handler)
+	pb.RegisterShipmentServiceServer(grpcServer, grpchandler.NewShipmentHandler(svc))
 
-	// Health check
 	healthServer := health.NewServer()
 	healthpb.RegisterHealthServer(grpcServer, healthServer)
 	healthServer.SetServingStatus("shipment.v1.ShipmentService", healthpb.HealthCheckResponse_SERVING)
 
-	// Reflection for grpcurl
 	reflection.Register(grpcServer)
 
 	// Start gRPC server
@@ -114,31 +107,41 @@ func run() error {
 		}
 	}()
 
-	// Start HTTP gateway
+	// HTTP gateway + Swagger
 	gwMux := runtime.NewServeMux()
 	opts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
 	if err := pb.RegisterShipmentServiceHandlerFromEndpoint(ctx, gwMux, "localhost"+grpcAddr, opts); err != nil {
 		return fmt.Errorf("registering gateway: %w", err)
 	}
 
+	mux := http.NewServeMux()
+	mux.Handle("/api/", gwMux)
+	mux.HandleFunc("/swagger.json", serveSwagger)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" || r.URL.Path == "/docs" {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, swaggerUIHTML)
+			return
+		}
+		http.NotFound(w, r)
+	})
+
 	httpAddr := ":" + cfg.HTTPPort
 	httpServer := &http.Server{
 		Addr:    httpAddr,
-		Handler: gwMux,
+		Handler: mux,
 	}
 
 	go func() {
-		logger.Info("HTTP gateway starting", "addr", httpAddr)
+		logger.Info("HTTP gateway starting", "addr", httpAddr, "swagger", "http://localhost"+httpAddr+"/docs")
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			logger.Error("HTTP gateway error", "error", err)
 		}
 	}()
 
-	// Wait for shutdown signal
 	<-ctx.Done()
 	logger.Info("shutting down gracefully...")
 
-	// Graceful shutdown
 	grpcServer.GracefulStop()
 	if err := httpServer.Shutdown(context.Background()); err != nil {
 		logger.Error("HTTP shutdown error", "error", err)
@@ -154,3 +157,29 @@ func getEnvOrDefault(key, fallback string) string {
 	}
 	return fallback
 }
+
+func serveSwagger(w http.ResponseWriter, r *http.Request) {
+	swaggerDir := getEnvOrDefault("SWAGGER_DIR", "api/swagger/shipment/v1")
+	http.ServeFile(w, r, swaggerDir+"/shipment.swagger.json")
+}
+
+const swaggerUIHTML = `<!DOCTYPE html>
+<html>
+<head>
+  <title>Shipment API - Swagger UI</title>
+  <meta charset="utf-8"/>
+  <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({
+      url: "/swagger.json",
+      dom_id: '#swagger-ui',
+      presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
+      layout: "BaseLayout"
+    });
+  </script>
+</body>
+</html>`

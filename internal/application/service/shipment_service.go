@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/bakhtybayevn/tms/internal/application/port"
 	"github.com/bakhtybayevn/tms/internal/domain/event"
@@ -29,6 +30,7 @@ type ShipmentService struct {
 	shipmentRepo port.ShipmentRepository
 	eventRepo    port.EventRepository
 	publisher    port.EventPublisher
+	cache        *ShipmentCache
 	logger       *slog.Logger
 }
 
@@ -43,13 +45,13 @@ func NewShipmentService(
 		shipmentRepo: shipmentRepo,
 		eventRepo:    eventRepo,
 		publisher:    publisher,
+		cache:        NewShipmentCache(30 * time.Second),
 		logger:       logger,
 	}
 }
 
 // CreateShipment creates a new shipment with initial status PENDING.
 func (s *ShipmentService) CreateShipment(ctx context.Context, params CreateParams) (*shipment.Shipment, error) {
-	// Check for duplicate reference number
 	existing, err := s.shipmentRepo.GetByReferenceNumber(ctx, params.ReferenceNumber)
 	if err != nil {
 		return nil, fmt.Errorf("checking duplicate reference: %w", err)
@@ -58,7 +60,6 @@ func (s *ShipmentService) CreateShipment(ctx context.Context, params CreateParam
 		return nil, fmt.Errorf("%w: reference number %q", shipment.ErrAlreadyExists, params.ReferenceNumber)
 	}
 
-	// Create domain entity
 	entity, err := shipment.NewShipment(
 		params.ReferenceNumber, params.Origin, params.Destination,
 		params.DriverName, params.DriverPhone, params.DriverLicense,
@@ -69,12 +70,10 @@ func (s *ShipmentService) CreateShipment(ctx context.Context, params CreateParam
 		return nil, err
 	}
 
-	// Persist shipment
 	if err := s.shipmentRepo.Create(ctx, entity); err != nil {
 		return nil, fmt.Errorf("creating shipment: %w", err)
 	}
 
-	// Record initial status event
 	initialEvent := event.NewStatusEvent(entity.ID, shipment.StatusPending, "Shipment created")
 	if err := s.eventRepo.Create(ctx, initialEvent); err != nil {
 		return nil, fmt.Errorf("creating initial event: %w", err)
@@ -84,12 +83,17 @@ func (s *ShipmentService) CreateShipment(ctx context.Context, params CreateParam
 		s.logger.Warn("failed to publish initial event", "error", err, "shipment_id", entity.ID)
 	}
 
+	s.cache.Set(entity)
 	s.logger.Info("shipment created", "id", entity.ID, "reference", entity.ReferenceNumber)
 	return entity, nil
 }
 
-// GetShipment retrieves a shipment by its ID.
+// GetShipment retrieves a shipment by its ID. Uses in-memory cache for hot reads.
 func (s *ShipmentService) GetShipment(ctx context.Context, id string) (*shipment.Shipment, error) {
+	if cached := s.cache.Get(id); cached != nil {
+		return cached, nil
+	}
+
 	entity, err := s.shipmentRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("getting shipment: %w", err)
@@ -97,6 +101,8 @@ func (s *ShipmentService) GetShipment(ctx context.Context, id string) (*shipment
 	if entity == nil {
 		return nil, shipment.ErrNotFound
 	}
+
+	s.cache.Set(entity)
 	return entity, nil
 }
 
@@ -108,7 +114,6 @@ func (s *ShipmentService) ListShipments(ctx context.Context, pageSize int, curso
 	if pageSize > 100 {
 		pageSize = 100
 	}
-
 	return s.shipmentRepo.List(ctx, pageSize, cursor)
 }
 
@@ -122,18 +127,15 @@ func (s *ShipmentService) AddShipmentEvent(ctx context.Context, shipmentID strin
 		return nil, shipment.ErrNotFound
 	}
 
-	// Validate and apply the transition (domain logic)
 	if err := entity.ApplyStatus(newStatus); err != nil {
 		return nil, err
 	}
 
-	// Create status event
 	statusEvent := event.NewStatusEvent(shipmentID, newStatus, note)
 	if err := s.eventRepo.Create(ctx, statusEvent); err != nil {
 		return nil, fmt.Errorf("creating event: %w", err)
 	}
 
-	// Update shipment with new status
 	if err := s.shipmentRepo.Update(ctx, entity); err != nil {
 		return nil, fmt.Errorf("updating shipment: %w", err)
 	}
@@ -142,16 +144,13 @@ func (s *ShipmentService) AddShipmentEvent(ctx context.Context, shipmentID strin
 		s.logger.Warn("failed to publish status event", "error", err, "shipment_id", shipmentID)
 	}
 
-	s.logger.Info("shipment status changed",
-		"shipment_id", shipmentID,
-		"new_status", newStatus.String(),
-	)
+	s.cache.Invalidate(shipmentID)
+	s.logger.Info("shipment status changed", "shipment_id", shipmentID, "new_status", newStatus.String())
 	return statusEvent, nil
 }
 
 // GetShipmentEvents retrieves the status change history of a shipment.
 func (s *ShipmentService) GetShipmentEvents(ctx context.Context, shipmentID string) ([]*event.StatusEvent, error) {
-	// Verify shipment exists
 	entity, err := s.shipmentRepo.GetByID(ctx, shipmentID)
 	if err != nil {
 		return nil, fmt.Errorf("getting shipment: %w", err)
@@ -194,6 +193,7 @@ func (s *ShipmentService) CancelShipment(ctx context.Context, id string, reason 
 		s.logger.Warn("failed to publish cancel event", "error", err, "shipment_id", id)
 	}
 
+	s.cache.Invalidate(id)
 	s.logger.Info("shipment cancelled", "id", id, "reason", reason)
 	return entity, nil
 }

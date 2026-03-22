@@ -7,6 +7,7 @@
 package shipmentv1
 
 import (
+	_ "github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2/options"
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -90,21 +91,18 @@ type Shipment struct {
 	Origin          string                 `protobuf:"bytes,3,opt,name=origin,proto3" json:"origin,omitempty"`
 	Destination     string                 `protobuf:"bytes,4,opt,name=destination,proto3" json:"destination,omitempty"`
 	CurrentStatus   ShipmentStatus         `protobuf:"varint,5,opt,name=current_status,json=currentStatus,proto3,enum=shipment.v1.ShipmentStatus" json:"current_status,omitempty"`
-	// Driver details
-	DriverName    string `protobuf:"bytes,6,opt,name=driver_name,json=driverName,proto3" json:"driver_name,omitempty"`
-	DriverPhone   string `protobuf:"bytes,7,opt,name=driver_phone,json=driverPhone,proto3" json:"driver_phone,omitempty"`
-	DriverLicense string `protobuf:"bytes,8,opt,name=driver_license,json=driverLicense,proto3" json:"driver_license,omitempty"`
-	// Unit details
-	UnitNumber string `protobuf:"bytes,9,opt,name=unit_number,json=unitNumber,proto3" json:"unit_number,omitempty"`
-	UnitType   string `protobuf:"bytes,10,opt,name=unit_type,json=unitType,proto3" json:"unit_type,omitempty"`
-	// Financial
-	ShipmentAmount float64                `protobuf:"fixed64,11,opt,name=shipment_amount,json=shipmentAmount,proto3" json:"shipment_amount,omitempty"`
-	DriverRevenue  float64                `protobuf:"fixed64,12,opt,name=driver_revenue,json=driverRevenue,proto3" json:"driver_revenue,omitempty"`
-	Margin         float64                `protobuf:"fixed64,13,opt,name=margin,proto3" json:"margin,omitempty"`
-	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	DriverName      string                 `protobuf:"bytes,6,opt,name=driver_name,json=driverName,proto3" json:"driver_name,omitempty"`
+	DriverPhone     string                 `protobuf:"bytes,7,opt,name=driver_phone,json=driverPhone,proto3" json:"driver_phone,omitempty"`
+	DriverLicense   string                 `protobuf:"bytes,8,opt,name=driver_license,json=driverLicense,proto3" json:"driver_license,omitempty"`
+	UnitNumber      string                 `protobuf:"bytes,9,opt,name=unit_number,json=unitNumber,proto3" json:"unit_number,omitempty"`
+	UnitType        string                 `protobuf:"bytes,10,opt,name=unit_type,json=unitType,proto3" json:"unit_type,omitempty"`
+	ShipmentAmount  float64                `protobuf:"fixed64,11,opt,name=shipment_amount,json=shipmentAmount,proto3" json:"shipment_amount,omitempty"`
+	DriverRevenue   float64                `protobuf:"fixed64,12,opt,name=driver_revenue,json=driverRevenue,proto3" json:"driver_revenue,omitempty"`
+	Margin          float64                `protobuf:"fixed64,13,opt,name=margin,proto3" json:"margin,omitempty"`
+	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt       *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *Shipment) Reset() {
@@ -242,7 +240,7 @@ func (x *Shipment) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-// ShipmentEvent represents a status change event in the shipment lifecycle.
+// ShipmentEvent represents a recorded status change in the shipment lifecycle.
 type ShipmentEvent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -963,7 +961,7 @@ var File_shipment_v1_shipment_proto protoreflect.FileDescriptor
 
 const file_shipment_v1_shipment_proto_rawDesc = "" +
 	"\n" +
-	"\x1ashipment/v1/shipment.proto\x12\vshipment.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xca\x04\n" +
+	"\x1ashipment/v1/shipment.proto\x12\vshipment.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a.protoc-gen-openapiv2/options/annotations.proto\"\xca\x04\n" +
 	"\bShipment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12)\n" +
 	"\x10reference_number\x18\x02 \x01(\tR\x0freferenceNumber\x12\x16\n" +
@@ -1051,7 +1049,8 @@ const file_shipment_v1_shipment_proto_rawDesc = "" +
 	"\rListShipments\x12!.shipment.v1.ListShipmentsRequest\x1a\".shipment.v1.ListShipmentsResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/api/v1/shipments\x12\x92\x01\n" +
 	"\x10AddShipmentEvent\x12$.shipment.v1.AddShipmentEventRequest\x1a%.shipment.v1.AddShipmentEventResponse\"1\x82\xd3\xe4\x93\x02+:\x01*\"&/api/v1/shipments/{shipment_id}/events\x12\x92\x01\n" +
 	"\x11GetShipmentEvents\x12%.shipment.v1.GetShipmentEventsRequest\x1a&.shipment.v1.GetShipmentEventsResponse\".\x82\xd3\xe4\x93\x02(\x12&/api/v1/shipments/{shipment_id}/events\x12\x83\x01\n" +
-	"\x0eCancelShipment\x12\".shipment.v1.CancelShipmentRequest\x1a#.shipment.v1.CancelShipmentResponse\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/api/v1/shipments/{id}/cancelB;Z9github.com/bakhtybayevn/tms/gen/go/shipment/v1;shipmentv1b\x06proto3"
+	"\x0eCancelShipment\x12\".shipment.v1.CancelShipmentRequest\x1a#.shipment.v1.CancelShipmentResponse\"(\x82\xd3\xe4\x93\x02\":\x01*\"\x1d/api/v1/shipments/{id}/cancelB\xe2\x01\x92A\xa3\x01\x12y\n" +
+	"\x15Shipment Tracking API\x12[gRPC microservice for managing shipments and tracking status changes during transportation.2\x031.0*\x02\x01\x022\x10application/json:\x10application/jsonZ9github.com/bakhtybayevn/tms/gen/go/shipment/v1;shipmentv1b\x06proto3"
 
 var (
 	file_shipment_v1_shipment_proto_rawDescOnce sync.Once

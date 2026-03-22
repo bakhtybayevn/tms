@@ -6,115 +6,19 @@ option go_package = "github.com/bakhtybayevn/tms/gen/go/shipment/v1;shipmentv1";
 
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "protoc-gen-openapiv2/options/annotations.proto";
 
-// ShipmentStatus represents the lifecycle stages of a shipment.
-enum ShipmentStatus {
-  SHIPMENT_STATUS_UNSPECIFIED = 0;
-  SHIPMENT_STATUS_PENDING = 1;
-  SHIPMENT_STATUS_PICKED_UP = 2;
-  SHIPMENT_STATUS_IN_TRANSIT = 3;
-  SHIPMENT_STATUS_DELIVERED = 4;
-  SHIPMENT_STATUS_CANCELLED = 5;
-}
-
-// Shipment represents a logistics shipment moving from origin to destination.
-message Shipment {
-  string id = 1;
-  string reference_number = 2;
-  string origin = 3;
-  string destination = 4;
-  ShipmentStatus current_status = 5;
-
-  // Driver details
-  string driver_name = 6;
-  string driver_phone = 7;
-  string driver_license = 8;
-
-  // Unit details
-  string unit_number = 9;
-  string unit_type = 10;
-
-  // Financial
-  double shipment_amount = 11;
-  double driver_revenue = 12;
-  double margin = 13;
-
-  google.protobuf.Timestamp created_at = 14;
-  google.protobuf.Timestamp updated_at = 15;
-}
-
-// ShipmentEvent represents a status change event in the shipment lifecycle.
-message ShipmentEvent {
-  string id = 1;
-  string shipment_id = 2;
-  ShipmentStatus status = 3;
-  string note = 4;
-  google.protobuf.Timestamp occurred_at = 5;
-}
-
-// --- Requests / Responses ---
-
-message CreateShipmentRequest {
-  string reference_number = 1;
-  string origin = 2;
-  string destination = 3;
-  string driver_name = 4;
-  string driver_phone = 5;
-  string driver_license = 6;
-  string unit_number = 7;
-  string unit_type = 8;
-  double shipment_amount = 9;
-  double driver_revenue = 10;
-}
-
-message CreateShipmentResponse {
-  Shipment shipment = 1;
-}
-
-message GetShipmentRequest {
-  string id = 1;
-}
-
-message GetShipmentResponse {
-  Shipment shipment = 1;
-}
-
-message ListShipmentsRequest {
-  int32 page_size = 1;
-  string page_token = 2;
-}
-
-message ListShipmentsResponse {
-  repeated Shipment shipments = 1;
-  string next_page_token = 2;
-}
-
-message AddShipmentEventRequest {
-  string shipment_id = 1;
-  ShipmentStatus new_status = 2;
-  string note = 3;
-}
-
-message AddShipmentEventResponse {
-  ShipmentEvent event = 1;
-}
-
-message GetShipmentEventsRequest {
-  string shipment_id = 1;
-}
-
-message GetShipmentEventsResponse {
-  repeated ShipmentEvent events = 1;
-}
-
-message CancelShipmentRequest {
-  string id = 1;
-  string reason = 2;
-}
-
-message CancelShipmentResponse {
-  Shipment shipment = 1;
-}
+option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_swagger) = {
+  info: {
+    title: "Shipment Tracking API";
+    version: "1.0";
+    description: "gRPC microservice for managing shipments and tracking status changes during transportation.";
+  };
+  schemes: HTTP;
+  schemes: HTTPS;
+  consumes: "application/json";
+  produces: "application/json";
+};
 
 // ShipmentService provides operations for managing shipments and their lifecycle.
 service ShipmentService {
@@ -162,4 +66,108 @@ service ShipmentService {
       body: "*"
     };
   }
+}
+
+// ShipmentStatus represents the lifecycle stages of a shipment.
+enum ShipmentStatus {
+  SHIPMENT_STATUS_UNSPECIFIED = 0;
+  SHIPMENT_STATUS_PENDING     = 1;
+  SHIPMENT_STATUS_PICKED_UP   = 2;
+  SHIPMENT_STATUS_IN_TRANSIT  = 3;
+  SHIPMENT_STATUS_DELIVERED   = 4;
+  SHIPMENT_STATUS_CANCELLED   = 5;
+}
+
+// Shipment represents a logistics shipment moving from origin to destination.
+message Shipment {
+  string id               = 1;
+  string reference_number = 2;
+  string origin           = 3;
+  string destination      = 4;
+  ShipmentStatus current_status = 5;
+
+  string driver_name    = 6;
+  string driver_phone   = 7;
+  string driver_license = 8;
+
+  string unit_number = 9;
+  string unit_type   = 10;
+
+  double shipment_amount = 11;
+  double driver_revenue  = 12;
+  double margin          = 13;
+
+  google.protobuf.Timestamp created_at = 14;
+  google.protobuf.Timestamp updated_at = 15;
+}
+
+// ShipmentEvent represents a recorded status change in the shipment lifecycle.
+message ShipmentEvent {
+  string id          = 1;
+  string shipment_id = 2;
+  ShipmentStatus status = 3;
+  string note        = 4;
+  google.protobuf.Timestamp occurred_at = 5;
+}
+
+message CreateShipmentRequest {
+  string reference_number = 1;
+  string origin           = 2;
+  string destination      = 3;
+  string driver_name      = 4;
+  string driver_phone     = 5;
+  string driver_license   = 6;
+  string unit_number      = 7;
+  string unit_type        = 8;
+  double shipment_amount  = 9;
+  double driver_revenue   = 10;
+}
+
+message CreateShipmentResponse {
+  Shipment shipment = 1;
+}
+
+message GetShipmentRequest {
+  string id = 1;
+}
+
+message GetShipmentResponse {
+  Shipment shipment = 1;
+}
+
+message ListShipmentsRequest {
+  int32  page_size  = 1;
+  string page_token = 2;
+}
+
+message ListShipmentsResponse {
+  repeated Shipment shipments  = 1;
+  string next_page_token       = 2;
+}
+
+message AddShipmentEventRequest {
+  string shipment_id       = 1;
+  ShipmentStatus new_status = 2;
+  string note              = 3;
+}
+
+message AddShipmentEventResponse {
+  ShipmentEvent event = 1;
+}
+
+message GetShipmentEventsRequest {
+  string shipment_id = 1;
+}
+
+message GetShipmentEventsResponse {
+  repeated ShipmentEvent events = 1;
+}
+
+message CancelShipmentRequest {
+  string id     = 1;
+  string reason = 2;
+}
+
+message CancelShipmentResponse {
+  Shipment shipment = 1;
 }

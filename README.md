@@ -2,9 +2,13 @@
 
 A gRPC microservice for managing shipments and tracking status changes during transportation, built with Go and Clean Architecture.
 
+[Русская версия / Russian version](#русская-версия)
+
+---
+
 ## Quick Start
 
-### Using Docker Compose (recommended)
+### Docker Compose (recommended)
 
 ```bash
 docker-compose up --build
@@ -13,17 +17,15 @@ docker-compose up --build
 This starts:
 - **gRPC server** on `localhost:50051`
 - **HTTP/REST gateway** on `localhost:8080`
+- **Swagger UI** at `http://localhost:8080/docs`
 - **PostgreSQL** on `localhost:5432`
 
 ### Running locally
 
-Prerequisites: Go 1.23+, PostgreSQL running locally.
+Prerequisites: Go 1.26+, PostgreSQL.
 
 ```bash
-# Set environment variables (or use defaults)
-export DB_HOST=localhost DB_PORT=5432 DB_USER=tms DB_PASSWORD=tms DB_NAME=tms
-
-# Run migrations and start server
+cp .env.example .env  # adjust if needed
 make run
 ```
 
@@ -36,18 +38,25 @@ make test
 Tests cover:
 - **Domain layer**: status FSM transitions (valid/invalid matrix), margin value object, shipment entity lifecycle
 - **Application layer**: all use-cases with mock repositories (create, get, list, add event, cancel, duplicates, not found)
+- **Cache**: TTL expiry, invalidation, concurrent access (race detector enabled)
 
-## API
+## API Documentation
+
+### Swagger UI
+
+Open `http://localhost:8080/docs` in your browser after starting the service.
+
+Raw OpenAPI spec: `http://localhost:8080/swagger.json`
 
 ### gRPC (port 50051)
 
-Use `grpcurl` for testing (reflection is enabled):
+Reflection is enabled — use `grpcurl` for testing:
 
 ```bash
-# List available services
+# List services
 grpcurl -plaintext localhost:50051 list
 
-# Create a shipment
+# Create shipment
 grpcurl -plaintext -d '{
   "reference_number": "SH-001",
   "origin": "Moscow",
@@ -61,54 +70,50 @@ grpcurl -plaintext -d '{
   "driver_revenue": 700
 }' localhost:50051 shipment.v1.ShipmentService/CreateShipment
 
-# Get a shipment
-grpcurl -plaintext -d '{"id": "<shipment-id>"}' \
-  localhost:50051 shipment.v1.ShipmentService/GetShipment
+# Get shipment
+grpcurl -plaintext -d '{"id": "<ID>"}' localhost:50051 shipment.v1.ShipmentService/GetShipment
 
-# Add status event (transition to picked_up)
+# Add status event
 grpcurl -plaintext -d '{
-  "shipment_id": "<shipment-id>",
+  "shipment_id": "<ID>",
   "new_status": "SHIPMENT_STATUS_PICKED_UP",
-  "note": "Driver arrived at warehouse"
+  "note": "Driver arrived"
 }' localhost:50051 shipment.v1.ShipmentService/AddShipmentEvent
 
 # Get event history
-grpcurl -plaintext -d '{"shipment_id": "<shipment-id>"}' \
-  localhost:50051 shipment.v1.ShipmentService/GetShipmentEvents
+grpcurl -plaintext -d '{"shipment_id": "<ID>"}' localhost:50051 shipment.v1.ShipmentService/GetShipmentEvents
 
 # List shipments (paginated)
-grpcurl -plaintext -d '{"page_size": 10}' \
-  localhost:50051 shipment.v1.ShipmentService/ListShipments
+grpcurl -plaintext -d '{"page_size": 10}' localhost:50051 shipment.v1.ShipmentService/ListShipments
 
-# Cancel a shipment
-grpcurl -plaintext -d '{"id": "<shipment-id>", "reason": "Customer cancelled"}' \
-  localhost:50051 shipment.v1.ShipmentService/CancelShipment
+# Cancel shipment
+grpcurl -plaintext -d '{"id": "<ID>", "reason": "Customer cancelled"}' localhost:50051 shipment.v1.ShipmentService/CancelShipment
 ```
 
 ### HTTP/REST Gateway (port 8080)
 
 ```bash
-# Create shipment
+# Create
 curl -X POST http://localhost:8080/api/v1/shipments \
   -H "Content-Type: application/json" \
   -d '{"reference_number":"SH-002","origin":"Moscow","destination":"Kazan","driver_name":"Petr Petrov","driver_phone":"+7-999-111-2222","driver_license":"DL-99999","unit_number":"UNIT-002","unit_type":"van","shipment_amount":500,"driver_revenue":350}'
 
-# Get shipment
-curl http://localhost:8080/api/v1/shipments/<shipment-id>
+# Get
+curl http://localhost:8080/api/v1/shipments/<ID>
 
-# List shipments
+# List
 curl http://localhost:8080/api/v1/shipments?page_size=10
 
 # Add event
-curl -X POST http://localhost:8080/api/v1/shipments/<shipment-id>/events \
+curl -X POST http://localhost:8080/api/v1/shipments/<ID>/events \
   -H "Content-Type: application/json" \
   -d '{"new_status":"SHIPMENT_STATUS_PICKED_UP","note":"Picked up"}'
 
 # Get events
-curl http://localhost:8080/api/v1/shipments/<shipment-id>/events
+curl http://localhost:8080/api/v1/shipments/<ID>/events
 
 # Cancel
-curl -X POST http://localhost:8080/api/v1/shipments/<shipment-id>/cancel \
+curl -X POST http://localhost:8080/api/v1/shipments/<ID>/cancel \
   -H "Content-Type: application/json" \
   -d '{"reason":"No longer needed"}'
 ```
@@ -124,7 +129,7 @@ internal/
     shipment/            Shipment aggregate, Status FSM, Margin value object
     event/               StatusEvent entity
   application/           Use-case orchestration
-    service/             ShipmentService with all use-cases
+    service/             ShipmentService with all use-cases + in-memory cache
     port/                Interfaces (ShipmentRepo, EventRepo, EventPublisher)
   infrastructure/        External adapters
     postgres/            Repository implementations, DB pool, migrations
@@ -133,10 +138,21 @@ internal/
     publisher/           NoopPublisher (Kafka-ready interface)
   config/                Environment-based configuration
 proto/shipment/v1/       Protobuf service definition
+api/swagger/             Generated OpenAPI/Swagger specification
 migrations/              SQL migrations (goose)
 ```
 
-**Key principle**: The domain layer has zero dependencies on infrastructure. Repositories, publishers, and transport are interfaces defined in the `port/` package and implemented in `infrastructure/`.
+**Key principle**: The domain layer has zero dependencies on infrastructure. Repositories, publishers, and transport are interfaces defined in `port/` and implemented in `infrastructure/`.
+
+### What is buf?
+
+[Buf](https://buf.build) is a modern tool for working with Protocol Buffers. In this project it handles:
+- **Linting** (`buf lint`) — enforces protobuf style guidelines (naming, package structure)
+- **Code generation** (`buf generate`) — generates Go stubs, gRPC server/client, gateway, and OpenAPI spec from `.proto` files
+- **Breaking change detection** (`buf breaking`) — prevents accidental API-breaking changes
+- **Dependency management** (`buf.yaml` deps) — manages proto dependencies like `googleapis`
+
+Files: `buf.yaml` (lint/deps config), `buf.gen.yaml` (code generation plugins), `buf.lock` (pinned dependency versions).
 
 ### Shipment Status Lifecycle (FSM)
 
@@ -147,50 +163,47 @@ pending --> picked_up --> in_transit --> delivered
 cancelled   cancelled      cancelled
 ```
 
-- `delivered` and `cancelled` are **terminal states** (no further transitions)
+- `delivered` and `cancelled` are **terminal states** (no transitions out)
 - Invalid transitions return `FailedPrecondition` (gRPC) / `400` (HTTP)
 - Every status change is recorded as an immutable `StatusEvent`
 
-### RPC Methods
+### Caching
 
-| Method | gRPC | HTTP |
-|--------|------|------|
-| CreateShipment | unary | `POST /api/v1/shipments` |
-| GetShipment | unary | `GET /api/v1/shipments/{id}` |
-| ListShipments | unary | `GET /api/v1/shipments` |
-| AddShipmentEvent | unary | `POST /api/v1/shipments/{id}/events` |
-| GetShipmentEvents | unary | `GET /api/v1/shipments/{id}/events` |
-| CancelShipment | unary | `POST /api/v1/shipments/{id}/cancel` |
+An in-memory thread-safe cache with TTL (30s) is used for `GetShipment` reads:
+- **Set** on create and get (cache-aside pattern)
+- **Invalidate** on status change and cancellation
+- **RWMutex** for concurrent safety (verified with `-race` flag)
+- Background goroutine for periodic cleanup of expired entries
+
+### Kafka-Ready Architecture
+
+The `EventPublisher` port defines an interface for publishing shipment events:
+```go
+type EventPublisher interface {
+    PublishStatusChanged(ctx context.Context, event *event.StatusEvent) error
+}
+```
+Currently implemented as `NoopPublisher` (logs events). For production, replace with a Kafka producer — no domain or application code changes needed.
 
 ## Design Decisions
 
-### Why CancelShipment is a separate RPC
-Cancellation is a domain concept with semantic meaning beyond a generic status change. It takes a `reason` parameter and in production would trigger side effects (notifications, refund processing). Separating it allows extending cancellation logic without modifying the generic `AddShipmentEvent` flow.
-
-### Why Margin is a value object
-The margin calculation (`shipment_amount - driver_revenue`) is a business rule with validation (revenue cannot exceed amount, both must be non-negative). Encapsulating it ensures consistency and testability.
-
-### Why cursor-based pagination
-Offset pagination degrades to O(n) as offset grows. Cursor-based pagination using `WHERE (created_at, id) < (cursor_created_at, cursor_id)` is O(1) regardless of page depth.
-
-### Why NUMERIC(12,2) for financial fields
-Floating-point types (FLOAT, DOUBLE) cause precision issues with monetary values. `NUMERIC(12,2)` ensures exact decimal arithmetic in PostgreSQL.
-
-### Why NoopPublisher (Kafka-ready)
-The `EventPublisher` port defines an interface for publishing events to an external bus. Currently implemented as a no-op logger, it can be replaced with a Kafka producer without modifying domain or application logic. This demonstrates scalability thinking without adding unnecessary complexity.
-
-### Why goose for migrations
-Goose provides simple SQL-based migrations with up/down support, versioning, and no code generation. It integrates cleanly with the pgx driver.
+| Decision | Rationale |
+|----------|-----------|
+| **Separate CancelShipment RPC** | Cancellation has semantic meaning (takes a `reason`, may trigger side effects like notifications/refunds). Keeping it separate from `AddShipmentEvent` allows extending cancellation logic independently. |
+| **Margin as value object** | The margin calculation (`amount - revenue`) is a business rule with validation (revenue <= amount >= 0). Encapsulating it ensures invariants. |
+| **Cursor-based pagination** | Offset pagination degrades to O(n). Cursor-based using `(created_at, id)` is O(1) regardless of depth. |
+| **NUMERIC(12,2) for money** | Avoids floating-point precision issues in PostgreSQL. |
+| **pgx without ORM** | Two tables — raw SQL is simpler, more predictable, no abstraction leakage. |
+| **goose for migrations** | Simple SQL-based, up/down support, integrates with pgx driver. |
 
 ## Assumptions
 
-1. **Reference numbers are unique** — attempting to create a shipment with a duplicate reference returns `AlreadyExists`.
-2. **Status transitions are strict** — only the transitions defined in the FSM are allowed. Skipping states (e.g., pending -> delivered) is rejected.
+1. **Reference numbers are unique** — duplicates return `AlreadyExists`.
+2. **Status transitions are strict** — skipping states (e.g., pending -> delivered) is rejected.
 3. **Cancellation is irreversible** — once cancelled, a shipment cannot be re-activated.
 4. **Delivered shipments cannot be cancelled** — delivery is a final terminal state.
-5. **Events are immutable** — once created, status events are never modified or deleted.
-6. **Pagination uses cursor-based approach** — the `page_token` is the ID of the last item from the previous page.
-7. **Financial precision** — amounts are stored as `NUMERIC(12,2)` in the database for precision, while Go uses `float64` for simplicity in the domain layer.
+5. **Events are immutable** — once created, never modified or deleted.
+6. **Financial precision** — `NUMERIC(12,2)` in DB, `float64` in Go for simplicity.
 
 ## Environment Variables
 
@@ -205,15 +218,189 @@ Goose provides simple SQL-based migrations with up/down support, versioning, and
 | `DB_NAME` | `tms` | PostgreSQL database name |
 | `LOG_LEVEL` | `info` | Log level (debug, info, warn, error) |
 | `MIGRATIONS_DIR` | `migrations` | Path to SQL migration files |
+| `SWAGGER_DIR` | `api/swagger/shipment/v1` | Path to Swagger JSON |
 
 ## Tech Stack
 
-- **Go 1.23** — language
-- **gRPC + Protocol Buffers** — transport layer
+- **Go 1.26**
+- **gRPC + Protocol Buffers** — transport
 - **gRPC-Gateway** — HTTP/REST proxy
+- **Swagger/OpenAPI** — API documentation
 - **PostgreSQL 16** — database
-- **pgx v5** — PostgreSQL driver (no CGO)
-- **goose v3** — database migrations
+- **pgx v5** — driver (no CGO)
+- **goose v3** — migrations
 - **slog** — structured logging (stdlib)
-- **Docker + docker-compose** — containerization
-- **buf** — protobuf tooling and linting
+- **buf** — protobuf tooling
+- **Docker + docker-compose**
+
+---
+
+## Русская версия
+
+# Микросервис отслеживания отправок (gRPC)
+
+gRPC микросервис для управления отправками и отслеживания изменений статусов при транспортировке. Построен на Go с использованием Clean Architecture.
+
+## Быстрый старт
+
+### Docker Compose (рекомендуется)
+
+```bash
+docker-compose up --build
+```
+
+Запускается:
+- **gRPC сервер** на `localhost:50051`
+- **HTTP/REST шлюз** на `localhost:8080`
+- **Swagger UI** на `http://localhost:8080/docs`
+- **PostgreSQL** на `localhost:5432`
+
+### Локальный запуск
+
+Требования: Go 1.26+, PostgreSQL.
+
+```bash
+cp .env.example .env  # при необходимости измените
+make run
+```
+
+## Запуск тестов
+
+```bash
+make test
+```
+
+Покрытие:
+- **Доменный слой**: FSM переходов статусов (валидные/невалидные), value object маржи, жизненный цикл сущности
+- **Слой приложения**: все use-cases с mock-репозиториями (создание, получение, список, добавление события, отмена, дубликаты, not found)
+- **Кэш**: TTL, инвалидация, конкурентный доступ (race detector)
+
+## Документация API
+
+### Swagger UI
+
+Откройте `http://localhost:8080/docs` в браузере после запуска сервиса.
+
+### gRPC (порт 50051)
+
+Reflection включен — используйте `grpcurl`:
+
+```bash
+# Список сервисов
+grpcurl -plaintext localhost:50051 list
+
+# Создать отправку
+grpcurl -plaintext -d '{
+  "reference_number": "SH-001",
+  "origin": "Москва",
+  "destination": "Санкт-Петербург",
+  "driver_name": "Иван Иванов",
+  "driver_phone": "+7-999-123-4567",
+  "driver_license": "DL-12345",
+  "unit_number": "UNIT-001",
+  "unit_type": "truck",
+  "shipment_amount": 1000,
+  "driver_revenue": 700
+}' localhost:50051 shipment.v1.ShipmentService/CreateShipment
+
+# Добавить событие статуса
+grpcurl -plaintext -d '{
+  "shipment_id": "<ID>",
+  "new_status": "SHIPMENT_STATUS_PICKED_UP",
+  "note": "Водитель прибыл"
+}' localhost:50051 shipment.v1.ShipmentService/AddShipmentEvent
+
+# Отменить отправку
+grpcurl -plaintext -d '{"id": "<ID>", "reason": "Клиент отменил"}' localhost:50051 shipment.v1.ShipmentService/CancelShipment
+```
+
+### HTTP/REST шлюз (порт 8080)
+
+```bash
+# Создать
+curl -X POST http://localhost:8080/api/v1/shipments \
+  -H "Content-Type: application/json" \
+  -d '{"reference_number":"SH-002","origin":"Москва","destination":"Казань","driver_name":"Пётр Петров","driver_phone":"+7-999-111-2222","driver_license":"DL-99999","unit_number":"UNIT-002","unit_type":"van","shipment_amount":500,"driver_revenue":350}'
+
+# Получить
+curl http://localhost:8080/api/v1/shipments/<ID>
+
+# Список
+curl http://localhost:8080/api/v1/shipments?page_size=10
+```
+
+## Архитектура
+
+### Clean Architecture (Гексагональная)
+
+```
+cmd/server/              Точка входа, DI, graceful shutdown
+internal/
+  domain/                Чистая бизнес-логика, без внешних зависимостей
+    shipment/            Агрегат Shipment, FSM статусов, Value Object маржи
+    event/               Сущность StatusEvent
+  application/           Оркестрация use-cases
+    service/             ShipmentService + in-memory кэш
+    port/                Интерфейсы (ShipmentRepo, EventRepo, EventPublisher)
+  infrastructure/        Внешние адаптеры
+    postgres/            Реализация репозиториев, пул соединений, миграции
+    grpc/handler/        gRPC обработчики (маппинг proto <-> domain)
+    grpc/interceptor/    Interceptors логирования и recovery
+    publisher/           NoopPublisher (интерфейс готов к Kafka)
+  config/                Конфигурация через переменные окружения
+proto/shipment/v1/       Определение protobuf сервиса
+api/swagger/             Сгенерированная OpenAPI спецификация
+migrations/              SQL миграции (goose)
+```
+
+### Жизненный цикл статусов (FSM)
+
+```
+pending --> picked_up --> in_transit --> delivered
+   |            |              |
+   v            v              v
+cancelled   cancelled      cancelled
+```
+
+- `delivered` и `cancelled` — **терминальные** состояния
+- Невалидный переход возвращает `FailedPrecondition` (gRPC) / `400` (HTTP)
+- Каждое изменение статуса записывается как иммутабельный `StatusEvent`
+
+### Что такое buf?
+
+[Buf](https://buf.build) — инструмент для работы с Protocol Buffers:
+- **Линтинг** (`buf lint`) — проверка стиля proto-файлов
+- **Кодогенерация** (`buf generate`) — Go stubs, gRPC, gateway, OpenAPI
+- **Детекция ломающих изменений** (`buf breaking`)
+- **Управление зависимостями** (googleapis и др.)
+
+### Кэширование
+
+In-memory кэш с TTL (30с) для `GetShipment`:
+- Потокобезопасный (RWMutex), проверен race detector
+- Инвалидация при изменении статуса и отмене
+- Фоновая очистка просроченных записей
+
+### Архитектура готова к Kafka
+
+Интерфейс `EventPublisher` позволяет заменить `NoopPublisher` на Kafka-продюсер без изменения доменного или application-кода.
+
+## Проектные решения
+
+| Решение | Обоснование |
+|---------|-------------|
+| Отдельный RPC `CancelShipment` | Отмена имеет семантическое значение (причина, возможные side effects). |
+| Margin как value object | Бизнес-правило с валидацией (revenue <= amount >= 0). |
+| Cursor-based пагинация | Offset — O(n), cursor — O(1) при любой глубине. |
+| NUMERIC(12,2) для денег | Избежание проблем точности float в PostgreSQL. |
+| pgx без ORM | 2 таблицы — raw SQL проще и предсказуемее. |
+| goose для миграций | Простые SQL миграции с поддержкой up/down. |
+
+## Допущения
+
+1. Референс-номера уникальны — дубликаты возвращают `AlreadyExists`.
+2. Переходы статусов строгие — пропуск состояний запрещён.
+3. Отмена необратима — отменённую отправку нельзя реактивировать.
+4. Доставленные отправки нельзя отменить — доставка финальна.
+5. События иммутабельны — создаются один раз, не изменяются.
+6. Финансовая точность — `NUMERIC(12,2)` в БД, `float64` в Go.

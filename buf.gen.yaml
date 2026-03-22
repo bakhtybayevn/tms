@@ -12,5 +12,7 @@ plugins:
     out: gen/go
     opt:
       - paths=source_relative
+  - remote: buf.build/grpc-ecosystem/openapiv2
+    out: api/swagger
 inputs:
   - directory: proto

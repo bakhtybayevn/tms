@@ -1,5 +1,4 @@
-# Stage 1: Build
-FROM golang:1.23-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /app
 
@@ -10,15 +9,16 @@ COPY . .
 
 RUN CGO_ENABLED=0 GOOS=linux go build -o /server ./cmd/server
 
-# Stage 2: Run
-FROM alpine:3.20
+FROM alpine:3.21
 
 RUN apk add --no-cache ca-certificates
 
 COPY --from=builder /server /server
 COPY migrations/ /migrations/
+COPY api/swagger/ /api/swagger/
 
 ENV MIGRATIONS_DIR=/migrations
+ENV SWAGGER_DIR=/api/swagger/shipment/v1
 
 EXPOSE 50051 8080
 

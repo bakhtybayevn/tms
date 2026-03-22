@@ -1,0 +1,468 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Shipment Tracking API",
+    "description": "gRPC microservice for managing shipments and tracking status changes during transportation.",
+    "version": "1.0"
+  },
+  "tags": [
+    {
+      "name": "ShipmentService"
+    }
+  ],
+  "schemes": [
+    "http",
+    "https"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "paths": {
+    "/api/v1/shipments": {
+      "get": {
+        "summary": "ListShipments returns a paginated list of shipments.",
+        "operationId": "ShipmentService_ListShipments",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListShipmentsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "ShipmentService"
+        ]
+      },
+      "post": {
+        "summary": "CreateShipment creates a new shipment with initial status PENDING.",
+        "operationId": "ShipmentService_CreateShipment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1CreateShipmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1CreateShipmentRequest"
+            }
+          }
+        ],
+        "tags": [
+          "ShipmentService"
+        ]
+      }
+    },
+    "/api/v1/shipments/{id}": {
+      "get": {
+        "summary": "GetShipment retrieves a shipment by its ID.",
+        "operationId": "ShipmentService_GetShipment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetShipmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "ShipmentService"
+        ]
+      }
+    },
+    "/api/v1/shipments/{id}/cancel": {
+      "post": {
+        "summary": "CancelShipment cancels a shipment with a reason.",
+        "operationId": "ShipmentService_CancelShipment",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1CancelShipmentResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ShipmentServiceCancelShipmentBody"
+            }
+          }
+        ],
+        "tags": [
+          "ShipmentService"
+        ]
+      }
+    },
+    "/api/v1/shipments/{shipmentId}/events": {
+      "get": {
+        "summary": "GetShipmentEvents retrieves the status change history of a shipment.",
+        "operationId": "ShipmentService_GetShipmentEvents",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetShipmentEventsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "shipmentId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "ShipmentService"
+        ]
+      },
+      "post": {
+        "summary": "AddShipmentEvent records a status change event for a shipment.",
+        "operationId": "ShipmentService_AddShipmentEvent",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1AddShipmentEventResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "shipmentId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/ShipmentServiceAddShipmentEventBody"
+            }
+          }
+        ],
+        "tags": [
+          "ShipmentService"
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "ShipmentServiceAddShipmentEventBody": {
+      "type": "object",
+      "properties": {
+        "newStatus": {
+          "$ref": "#/definitions/v1ShipmentStatus"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "ShipmentServiceCancelShipmentBody": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "protobufAny": {
+      "type": "object",
+      "properties": {
+        "@type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {}
+    },
+    "rpcStatus": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/protobufAny"
+          }
+        }
+      }
+    },
+    "v1AddShipmentEventResponse": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "$ref": "#/definitions/v1ShipmentEvent"
+        }
+      }
+    },
+    "v1CancelShipmentResponse": {
+      "type": "object",
+      "properties": {
+        "shipment": {
+          "$ref": "#/definitions/v1Shipment"
+        }
+      }
+    },
+    "v1CreateShipmentRequest": {
+      "type": "object",
+      "properties": {
+        "referenceNumber": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "driverName": {
+          "type": "string"
+        },
+        "driverPhone": {
+          "type": "string"
+        },
+        "driverLicense": {
+          "type": "string"
+        },
+        "unitNumber": {
+          "type": "string"
+        },
+        "unitType": {
+          "type": "string"
+        },
+        "shipmentAmount": {
+          "type": "number",
+          "format": "double"
+        },
+        "driverRevenue": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "v1CreateShipmentResponse": {
+      "type": "object",
+      "properties": {
+        "shipment": {
+          "$ref": "#/definitions/v1Shipment"
+        }
+      }
+    },
+    "v1GetShipmentEventsResponse": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1ShipmentEvent"
+          }
+        }
+      }
+    },
+    "v1GetShipmentResponse": {
+      "type": "object",
+      "properties": {
+        "shipment": {
+          "$ref": "#/definitions/v1Shipment"
+        }
+      }
+    },
+    "v1ListShipmentsResponse": {
+      "type": "object",
+      "properties": {
+        "shipments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1Shipment"
+          }
+        },
+        "nextPageToken": {
+          "type": "string"
+        }
+      }
+    },
+    "v1Shipment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "referenceNumber": {
+          "type": "string"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "currentStatus": {
+          "$ref": "#/definitions/v1ShipmentStatus"
+        },
+        "driverName": {
+          "type": "string"
+        },
+        "driverPhone": {
+          "type": "string"
+        },
+        "driverLicense": {
+          "type": "string"
+        },
+        "unitNumber": {
+          "type": "string"
+        },
+        "unitType": {
+          "type": "string"
+        },
+        "shipmentAmount": {
+          "type": "number",
+          "format": "double"
+        },
+        "driverRevenue": {
+          "type": "number",
+          "format": "double"
+        },
+        "margin": {
+          "type": "number",
+          "format": "double"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "description": "Shipment represents a logistics shipment moving from origin to destination."
+    },
+    "v1ShipmentEvent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shipmentId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/v1ShipmentStatus"
+        },
+        "note": {
+          "type": "string"
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "description": "ShipmentEvent represents a recorded status change in the shipment lifecycle."
+    },
+    "v1ShipmentStatus": {
+      "type": "string",
+      "enum": [
+        "SHIPMENT_STATUS_UNSPECIFIED",
+        "SHIPMENT_STATUS_PENDING",
+        "SHIPMENT_STATUS_PICKED_UP",
+        "SHIPMENT_STATUS_IN_TRANSIT",
+        "SHIPMENT_STATUS_DELIVERED",
+        "SHIPMENT_STATUS_CANCELLED"
+      ],
+      "default": "SHIPMENT_STATUS_UNSPECIFIED",
+      "description": "ShipmentStatus represents the lifecycle stages of a shipment."
+    }
+  }
+}
